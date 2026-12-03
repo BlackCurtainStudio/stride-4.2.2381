@@ -26,6 +26,8 @@ shader VoxelMarchCone<int steps, float stepScale, float coneRatio, float offset>
             float3 pos = rayPos + rayDir * dist;
 
             light += AttributeSamplers[AttributeID].sampleFunction(pos, -rayDir, diameter) * saturate(1.0 - light.a);
+            if (light.a >= 1.0)
+                break;
 
             dist += diameter * stepScale;
         }

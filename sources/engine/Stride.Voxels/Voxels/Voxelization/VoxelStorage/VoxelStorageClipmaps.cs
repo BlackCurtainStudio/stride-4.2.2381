@@ -1,10 +1,11 @@
-﻿// Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Sean Boettger <sean@whypenguins.com>
+// Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Sean Boettger <sean@whypenguins.com>
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 using System;
 using System.Collections.Generic;
-using Stride.Core.Mathematics;
 using Stride.Core;
 using Stride.Core.Annotations;
+using Stride.Core.Diagnostics;
+using Stride.Core.Mathematics;
 using Stride.Graphics;
 using Stride.Shaders;
 
@@ -34,8 +35,24 @@ namespace Stride.Rendering.Voxels
         [DataMember(20)]
         public bool DownsampleFinerClipMaps { get; set; } = true;
 
+        /// 1 = every frame (original behaviour), N = every Nth frame, 0 = only when RequestUpdate() is called.
+        [DataMember(30)]
+        public int UpdateInterval { get; set; } = 1;
+
+        [DataMemberIgnore]
+        public bool VoxelizeThisFrame { get; private set; } = true;
+        [DataMemberIgnore]
+        public bool VoxelizationRequested { get; set; } = true;
+
+
+        int framesSinceUpdate;
+        int pendingUpdates;
+
         int storageUints;
         Stride.Graphics.Buffer FragmentsBuffer = null;
+
+        private static readonly Logger Log = GlobalLogger.GetLogger(nameof(VoxelStorageClipmaps));
+        private int lastLoggedClipMapCount = -1;
 
         int ClipMapCount;
         int MipMapCount;
@@ -47,6 +64,12 @@ namespace Stride.Rendering.Voxels
         Vector3[] MippingOffset = new Vector3[20];
         Int3[] MippingOffsetTranslation = new Int3[20];
 
+        /// Schedules a full refresh (one update per clipmap level).
+        public void RequestUpdate ()
+        {
+            pendingUpdates = Math.Max(pendingUpdates, Math.Max(ClipMapCount, 1));
+        }
+
         bool ShouldUpdateClipIndex(int i)
         {
             return i == ClipMapCurrent || UpdatesPerFrame != UpdateMethods.SingleClipmap || (i >= ClipMapCount && ClipMapCurrent == ClipMapCount - 1);
@@ -57,17 +80,30 @@ namespace Stride.Rendering.Voxels
             var virtualResolution = context.Resolution();
             var largestDimension = (double)Math.Max(virtualResolution.X, Math.Max(virtualResolution.Y, virtualResolution.Z));
 
-            ClipMapCount = (int)Math.Log(largestDimension / Math.Min(largestDimension, (double)ClipResolution), 2) + 1;
+            int newClipMapCount = (int)Math.Log(largestDimension / Math.Min(largestDimension, (double)ClipResolution), 2) + 1;
+            float finestClipMapScale = (float)Math.Pow(2, newClipMapCount - 1);
+            Vector3 newClipMapResolution = new Vector3(virtualResolution.X, virtualResolution.Y, virtualResolution.Z) / finestClipMapScale;
+
+            bool layoutChanged = newClipMapCount != ClipMapCount || newClipMapResolution != ClipMapResolution;
+            ClipMapCount = newClipMapCount;
+            ClipMapResolution = newClipMapResolution;
+            MipMapCount = (int)Math.Floor(Math.Log(Math.Min(ClipMapResolution.X, Math.Min(ClipMapResolution.Y, ClipMapResolution.Z)), 2));
+
+            if (framesSinceUpdate < int.MaxValue) framesSinceUpdate++;
+            bool intervalElapsed = UpdateInterval > 0 && framesSinceUpdate >= UpdateInterval;
+            VoxelizeThisFrame = VoxelizationRequested && (layoutChanged || intervalElapsed || pendingUpdates > 0);
+            if (!VoxelizeThisFrame)
+                return; // ClipMapCurrent and the per-level offsets must keep matching the data already in the textures
+
+            framesSinceUpdate = 0;
+            if (pendingUpdates > 0)
+                pendingUpdates--;
 
             ClipMapCurrent++;
             if (ClipMapCurrent >= ClipMapCount)
             {
                 ClipMapCurrent = 0;
             }
-
-            float FinestClipMapScale = (float)Math.Pow(2, ClipMapCount - 1);
-            ClipMapResolution = new Vector3(virtualResolution.X, virtualResolution.Y, virtualResolution.Z) / FinestClipMapScale;
-            MipMapCount = (int)Math.Floor(Math.Log(Math.Min(ClipMapResolution.X, Math.Min(ClipMapResolution.Y, ClipMapResolution.Z)), 2));
 
             int voxelScale = 1;
 
@@ -110,6 +146,11 @@ namespace Stride.Rendering.Voxels
                 voxelScale *= 2;
             }
 
+            if (ClipMapCount != lastLoggedClipMapCount)
+            {
+                lastLoggedClipMapCount = ClipMapCount;
+                Log.Warning($"Voxel clipmaps: {ClipMapCount}, mip levels: {MipMapCount}");
+            }
         }
 
 
@@ -149,10 +190,12 @@ namespace Stride.Rendering.Voxels
             Vector3 MipMapResolution = new Vector3(ClipMapResolution.X / 2, ClipMapResolution.Y / 2 * LayoutSize, ClipMapResolution.Z / 2);
             if (VoxelUtils.DisposeTextureBySpecs(clipmap.ClipMaps, ClipMapTextureResolution, pixelFormat))
             {
+                RequestUpdate();
                 clipmap.ClipMaps = Stride.Graphics.Texture.New3D(context.device, (int)ClipMapTextureResolution.X, (int)ClipMapTextureResolution.Y, (int)ClipMapTextureResolution.Z, new MipMapCount(false), pixelFormat, TextureFlags.ShaderResource | TextureFlags.UnorderedAccess);
             }
             if (VoxelUtils.DisposeTextureBySpecs(clipmap.MipMaps, MipMapResolution, pixelFormat))
             {
+                RequestUpdate();
                 if (clipmap.TempMipMaps != null)
                 {
                     for (int i = 0; i < clipmap.TempMipMaps.Length; i++)
@@ -179,7 +222,8 @@ namespace Stride.Rendering.Voxels
             clipmap.ClipMapCount = ClipMapCount;
             clipmap.LayoutSize = LayoutSize;
             clipmap.VoxelSize = context.RealVoxelSize();
-            clipmap.VolumeTranslation = new Int3((int)context.VoxelSpaceTranslation.X, (int)context.VoxelSpaceTranslation.Y, (int)context.VoxelSpaceTranslation.Z);
+            if (VoxelizeThisFrame)
+                clipmap.VolumeTranslation = new Int3((int)context.VoxelSpaceTranslation.X, (int)context.VoxelSpaceTranslation.Y, (int)context.VoxelSpaceTranslation.Z);
 
             Array.Copy(MippingOffset, clipmap.MippingOffset, MippingOffset.Length);
             Array.Copy(PerMapOffsetScale, clipmap.PerMapOffsetScale, PerMapOffsetScale.Length);

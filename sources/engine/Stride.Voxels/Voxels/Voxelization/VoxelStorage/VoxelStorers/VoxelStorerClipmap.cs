@@ -1,4 +1,4 @@
-﻿// Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Sean Boettger <sean@whypenguins.com>
+// Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Sean Boettger <sean@whypenguins.com>
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 using System;
 using System.Collections.Generic;
@@ -21,7 +21,7 @@ namespace Stride.Rendering.Voxels
         public int ClipMapCurrent = -1;
         public Vector3 ClipMapResolution;
 
-        public Vector4[] PerMapOffsetScale = new Vector4[20];
+        public Vector4[] PerMapOffsetScale;   // was: = new Vector4[20], always replaced by the storage's array
 
         public bool UpdatesOneClipPerFrame()
         {

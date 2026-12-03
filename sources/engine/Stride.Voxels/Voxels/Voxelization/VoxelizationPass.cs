@@ -1,4 +1,4 @@
-﻿// Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Sean Boettger <sean@whypenguins.com>
+// Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Sean Boettger <sean@whypenguins.com>
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 using System;
 using System.Collections.Generic;
@@ -44,6 +44,13 @@ namespace Stride.Rendering.Voxels
             }
 
             requireShadows |= shadows;
+        }
+
+        public void Reset ()
+        {
+            AttributesTemp.Clear(); AttributesDirect.Clear(); AttributesIndirect.Clear();
+            storer = null; method = null; view = null; source = null; renderStage = null;
+            requireShadows = false;
         }
     }
 }

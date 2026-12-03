@@ -22,5 +22,25 @@
   <ItemGroup>
     <Service Include="{508349B6-6B84-4DF5-91F0-309BEEBAD82D}" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Update="Voxels\Marching\Shaders\VoxelMarchCone.sdsl.cs">
+      <DesignTime>True</DesignTime>
+      <DesignTimeSharedInput>True</DesignTimeSharedInput>
+      <AutoGen>True</AutoGen>
+    </Compile>
+    <Compile Update="Voxels\Marching\Shaders\VoxelMarchConePerMipmap.sdsl.cs">
+      <DesignTime>True</DesignTime>
+      <DesignTimeSharedInput>True</DesignTimeSharedInput>
+      <AutoGen>True</AutoGen>
+    </Compile>
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="Voxels\Marching\Shaders\VoxelMarchCone.sdsl">
+      <LastGenOutput>VoxelMarchCone.sdsl.cs</LastGenOutput>
+    </None>
+    <None Update="Voxels\Marching\Shaders\VoxelMarchConePerMipmap.sdsl">
+      <LastGenOutput>VoxelMarchConePerMipmap.sdsl.cs</LastGenOutput>
+    </None>
+  </ItemGroup>
   <Import Project="$(StrideSdkTargets)" />
 </Project>

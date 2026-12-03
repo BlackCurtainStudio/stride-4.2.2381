@@ -24,6 +24,12 @@ namespace Stride.Engine.Processors
 
         public VisibilityGroup VisibilityGroup { get; set; }
         public RenderGroup RenderGroup { get; set; }
+
+        private readonly Dictionary<VoxelVolumeComponent, DataVoxelVolume> dataCache = new Dictionary<VoxelVolumeComponent, DataVoxelVolume>();
+        private readonly Dictionary<VoxelVolumeComponent, ProcessedVoxelVolume> processedCache = new Dictionary<VoxelVolumeComponent, ProcessedVoxelVolume>();
+        private readonly List<VoxelVolumeComponent> staleVolumes = new List<VoxelVolumeComponent>();
+
+
         protected override void OnSystemAdd()
         {
             base.OnSystemAdd();
@@ -55,6 +61,16 @@ namespace Stride.Engine.Processors
         {
             renderVoxelVolumes.Clear();
             processedVoxelVolumes.Clear();
+
+            // Forget components that were removed (rare, so allocating here is fine)
+            if (dataCache.Count > ComponentDatas.Count)
+            {
+                staleVolumes.Clear();
+                foreach (var key in dataCache.Keys)
+                    if (!ComponentDatas.ContainsKey(key)) staleVolumes.Add(key);
+                foreach (var key in staleVolumes) { dataCache.Remove(key); processedCache.Remove(key); }
+            }
+
             foreach (var pair in ComponentDatas)
             {
                 if (!pair.Key.Enabled)
@@ -62,9 +78,18 @@ namespace Stride.Engine.Processors
 
                 var volume = pair.Key;
 
-                DataVoxelVolume data;
-                    renderVoxelVolumes.Add(volume, data = new DataVoxelVolume());
-                processedVoxelVolumes.Add(volume, new ProcessedVoxelVolume());
+                if (!dataCache.TryGetValue(volume, out DataVoxelVolume data))
+                {
+                    data = new DataVoxelVolume();
+                    dataCache.Add(volume, data);
+                    processedCache.Add(volume, new ProcessedVoxelVolume());
+                }
+                ProcessedVoxelVolume processed = processedCache[volume];
+                processed.Voxelize = false;      // same as a fresh object until Collect runs
+                processed.ResetForFrame();
+
+                renderVoxelVolumes.Add(volume, data);
+                processedVoxelVolumes.Add(volume, processed);
 
                 data.VolumeTranslation = volume.Entity.Transform.WorldMatrix.TranslationVector;
                 data.VolumeSize = new Vector3(volume.VoxelVolumeSize);

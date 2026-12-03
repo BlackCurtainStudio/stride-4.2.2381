@@ -94,6 +94,8 @@ namespace Stride.Rendering.Voxels
                 storageContext.Translation = matTrans;
                 storageContext.VoxelSpaceTranslation = matTrans / storageContext.RealVoxelSize();
 
+                if (dataVolume.Storage is VoxelStorageClipmaps requestStorage)
+                    requestStorage.VoxelizationRequested = dataVolume.Voxelize;
                 //Update storage
                 dataVolume.Storage.UpdateFromContext(storageContext);
 
@@ -107,9 +109,7 @@ namespace Stride.Rendering.Voxels
                 processedVolume.Voxelize = dataVolume.Voxelize;
                 processedVolume.OutputAttributes = dataVolume.Attributes;
 
-                processedVolume.Attributes.Clear();
-                processedVolume.passList.Clear();
-                processedVolume.groupedPasses.Clear();
+                processedVolume.ResetForFrame();
 
                 processedVolume.passList.defaultVoxelizationMethod = dataVolume.VoxelizationMethod;
 
@@ -133,7 +133,15 @@ namespace Stride.Rendering.Voxels
                         attr.Attribute.ClearOutputStorage();
                     }
                 }
+
                 dataVolume.Storage.UpdateTempStorage(storageContext);
+
+                // Nothing to voxelize this frame: keep sampling the existing voxel data, add no passes or views
+                if (!dataVolume.Voxelize || (dataVolume.Storage is VoxelStorageClipmaps clipmapStorage && !clipmapStorage.VoxelizeThisFrame))
+                {
+                    processedVolume.Voxelize = false;
+                    continue;
+                }
 
                 //Create list of voxelization passes that need to be done
                 dataVolume.Storage.CollectVoxelizationPasses(processedVolume, storageContext);
@@ -150,9 +158,9 @@ namespace Stride.Rendering.Voxels
                         if (
                            passB.storer.CanShareRenderStage(passA.storer)
                         && passB.method.CanShareRenderStage(passA.method)
-                        && passB.AttributesDirect.SequenceEqual(passA.AttributesDirect)
-                        && passB.AttributesIndirect.SequenceEqual(passA.AttributesIndirect)
-                        && passB.AttributesTemp.SequenceEqual(passA.AttributesTemp)
+                        && SameAttributes(passB.AttributesDirect, passA.AttributesDirect)
+                        && SameAttributes(passB.AttributesIndirect, passA.AttributesIndirect)
+                        && SameAttributes(passB.AttributesTemp, passA.AttributesTemp)
                         )
                         {
                             processedVolume.groupedPasses[group].Add(passA);
@@ -162,10 +170,8 @@ namespace Stride.Rendering.Voxels
                     }
                     if (!added)
                     {
-                        List<VoxelizationPass> newGroup = new List<VoxelizationPass>
-                        {
-                            passA
-                        };
+                        var newGroup = processedVolume.RentGroup();
+                        newGroup.Add(passA);
                         processedVolume.groupedPasses.Add(newGroup);
                     }
                 }
@@ -265,6 +271,14 @@ namespace Stride.Rendering.Voxels
                     }
                 }
             }
+        }
+
+        static bool SameAttributes (List<VoxelAttribute> a, List<VoxelAttribute> b)
+        {
+            if (a.Count != b.Count) return false;
+            for (int i = 0; i < a.Count; i++)
+                if (!EqualityComparer<VoxelAttribute>.Default.Equals(a[i], b[i])) return false;
+            return true;
         }
     }
 }

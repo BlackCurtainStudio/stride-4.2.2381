@@ -1,4 +1,4 @@
-﻿// Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Sean Boettger <sean@whypenguins.com>
+// Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Sean Boettger <sean@whypenguins.com>
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 using System;
 using System.Collections.Generic;
@@ -11,6 +11,8 @@ namespace Stride.Rendering.Voxels
     {
         public List<VoxelizationPass> passes = new List<VoxelizationPass>();
         public IVoxelizationMethod defaultVoxelizationMethod;
+        readonly Stack<VoxelizationPass> pool = new Stack<VoxelizationPass>();
+
         public void AddDirect(IVoxelStorer storer, IVoxelizationMethod method, RenderView view, VoxelAttribute attr, VoxelizationStage stage, bool output, bool shadows)
         {
             bool toAdd = true;
@@ -25,18 +27,17 @@ namespace Stride.Rendering.Voxels
             }
             if (toAdd)
             {
-                VoxelizationPass pass = new VoxelizationPass
-                {
-                    storer = storer,
-                    method = method,
-                    view = view
-                };
+                VoxelizationPass pass = pool.Count > 0 ? pool.Pop() : new VoxelizationPass();
+                pass.storer = storer;
+                pass.method = method;
+                pass.view = view;
                 pass.Add(attr, stage, output, shadows);
                 passes.Add(pass);
             }
         }
-        public void Clear()
+        public void Clear ()
         {
+            foreach (var pass in passes) { pass.Reset(); pool.Push(pass); }
             passes.Clear();
             defaultVoxelizationMethod = null;
         }

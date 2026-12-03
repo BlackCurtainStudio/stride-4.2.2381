@@ -1,4 +1,4 @@
-﻿// Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Sean Boettger <sean@whypenguins.com>
+// Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Sean Boettger <sean@whypenguins.com>
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 using System;
 using System.Collections.Generic;
@@ -62,5 +62,21 @@ namespace Stride.Rendering.Voxels
 
         public List<VoxelAttribute> OutputAttributes = new List<VoxelAttribute>();
         public List<AttributeStream> Attributes = new List<AttributeStream>();
+
+        readonly Stack<List<VoxelizationPass>> groupPool = new Stack<List<VoxelizationPass>>();
+
+        public List<VoxelizationPass> RentGroup ()
+        {
+            return groupPool.Count > 0 ? groupPool.Pop() : new List<VoxelizationPass>();
+        }
+
+        // Clears per-frame state without allocating. Leaves Voxelize alone.
+        public void ResetForFrame ()
+        {
+            foreach (var group in groupedPasses) { group.Clear(); groupPool.Push(group); }
+            groupedPasses.Clear();
+            passList.Clear();
+            Attributes.Clear();
+        }
     }
 }
